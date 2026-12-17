@@ -1,4 +1,4 @@
-// Google Apps Script – seo see skript enda Google'i tabeliga.
+// Google Apps Script
 // Tabeli esimesel real peavad olema veerupäised:
 // nimi | number | varavad | assistid | kiirus | varv
 
