@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="et">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jalgpallurite mängijakaardid</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; background: #f3f6f4; color: #17231d; }
+    h1 { margin-bottom: 6px; }
+    .selgitus { color: #52645a; }
+    .vorm { background: white; padding: 16px; border-radius: 12px; margin: 18px 0; box-shadow: 0 2px 8px #0001; }
+    label { display: inline-block; margin: 6px 10px 6px 0; font-weight: bold; }
+    input { width: 90px; padding: 7px; margin-left: 4px; }
+    input[type="text"] { width: 130px; }
+    button { padding: 8px 13px; margin: 6px 5px 6px 0; border: 0; border-radius: 6px; background: #176b43; color: white; cursor: pointer; }
+    button.secondary { background: #52645a; }
+    #olek { margin-left: 8px; color: #52645a; }
+    .canvas-wrap { overflow-x: auto; background: white; padding: 12px; border-radius: 12px; }
+    canvas { display: block; max-width: 100%; }
+    .abi { font-size: .92rem; color: #52645a; line-height: 1.5; }
+  </style>
+</head>
+<body onload="laadiKohalikudAndmed()">
+  <h1>Jalgpallurite mängijakaardid</h1>
+  <p class="selgitus">Väljamõeldud jalgpalliklubi mängijate statistika visualiseerimine.</p>
+  <p class="abi">Kaardi suurus ja mängija asukoht määratakse funktsiooni parameetritega.
+    Väravate, söötude ja kiiruse arvud kuvatakse mängijakaardil.</p>
+
+  <section class="vorm">
+    <h2>Lisa uus mängija</h2>
+    <label>Nimi <input id="nimi" type="text" placeholder="nt Markus"></label>
+    <label>Number <input id="number" type="number" min="1" max="99" value="10"></label>
+    <label>Väravad <input id="varavad" type="number" min="0" value="5"></label>
+    <label>Söödud <input id="assistid" type="number" min="0" value="3"></label>
+    <label>Kiirus <input id="kiirus" type="number" min="1" max="99" value="80"></label>
+    <label>Värv <input id="varv" type="text" value="#176b43"></label>
+    <div>
+      <button onclick="lisaMangija()">Lisa mängija</button>
+      <button class="secondary" onclick="laadiVeebist()">Laadi Google'i tabelist</button>
+      <button class="secondary" onclick="laadiKohalikudAndmed()">Taasta CSV-andmed</button>
+      <span id="olek"></span>
+    </div>
+  </section>
+
+  <div class="canvas-wrap">
+    <canvas id="tahvel" width="760" height="610">
+      Sinu veebilehitseja ei toeta Canvas-elementi.
+    </canvas>
+  </div>
+
+  <p class="abi">
+    Märkus: CSV-faili ja Google'i tabeli lugemiseks ava leht veebiserveri kaudu
+    (näiteks GitHub Pages või VS Code'i Live Server), mitte otse arvuti failina.
+  </p>
+
+<script>
+  const VEEBITEENUS = ""; // Lisa siia enda Google Apps Scripti /exec aadress.
+  let mangijad = [];
+  const kaartLaius = 210;
+  const kaartKorgus = 270;
+
+  // Ühe mängijakaardi joonistamise funktsioon.
+  // x ja y määravad kaardi asukoha, suurus muudab kaardi mõõtmeid.
+  // Mängija andmed ja särgi värv antakse samuti parameetritena.
+  function joonistaMangija(g, x, y, suurus, mangija) {
+    const w = kaartLaius * suurus;
+    const h = kaartKorgus * suurus;
+
+    // Kaardi taust ja raam.
+    g.save();
+    g.translate(x, y);
+    g.scale(suurus, suurus);
+
+    const taust = g.createLinearGradient(0, 0, kaartLaius, kaartKorgus);
+    taust.addColorStop(0, "#e5f4e9");
+    taust.addColorStop(1, "#b8d9c4");
+    g.fillStyle = taust;
+    ümardatudRuut(g, 0, 0, kaartLaius, kaartKorgus, 16);
+    g.fill();
+
+    g.strokeStyle = mangija.varv || "#176b43";
+    g.lineWidth = 5;
+    ümardatudRuut(g, 3, 3, kaartLaius - 6, kaartKorgus - 6, 14);
+    g.stroke();
+
+    // Mängijanumber.
+    g.fillStyle = "#173b2a";
+    g.font = "bold 30px Arial";
+    g.textAlign = "left";
+    g.fillText(String(mangija.number), 16, 39);
+
+    // Särk joonistatakse koordinaatide ja joonekäsklustega.
+    g.beginPath();
+    g.moveTo(67, 55);
+    g.lineTo(45, 68);
+    g.lineTo(28, 104);
+    g.lineTo(52, 116);
+    g.lineTo(62, 99);
+    g.lineTo(62, 157);
+    g.lineTo(148, 157);
+    g.lineTo(148, 99);
+    g.lineTo(158, 116);
+    g.lineTo(182, 104);
+    g.lineTo(165, 68);
+    g.lineTo(143, 55);
+    g.quadraticCurveTo(105, 78, 67, 55);
+    g.closePath();
+    g.fillStyle = mangija.varv || "#176b43";
+    g.fill();
+    g.strokeStyle = "#123c29";
+    g.lineWidth = 2;
+    g.stroke();
+
+    // Särgi krae.
+    g.beginPath();
+    g.arc(105, 57, 15, 0.1 * Math.PI, 0.9 * Math.PI);
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = 4;
+    g.stroke();
+
+    // Väike jalgpall kaardi alumises paremas nurgas.
+    joonistaPall(g, 174, 218, 19);
+
+    // Mängija nimi.
+    g.fillStyle = "#173b2a";
+    g.textAlign = "center";
+    g.font = "bold 17px Arial";
+    g.fillText(mangija.nimi, 105, 185, 180);
+
+    // Statistika.
+    g.font = "14px Arial";
+    g.fillText("Väravad: " + mangija.varavad, 70, 215);
+    g.fillText("Söödud: " + mangija.assistid, 70, 237);
+    g.fillText("Kiirus: " + mangija.kiirus, 70, 257);
+
+    g.restore();
+  }
+
+  function ümardatudRuut(g, x, y, w, h, r) {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.lineTo(x + w - r, y);
+    g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r);
+    g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, y + r);
+    g.quadraticCurveTo(x, y, x + r, y);
+    g.closePath();
+  }
+
+  // Jalgpall koos viisnurga-laadsete detailidega.
+  function joonistaPall(g, x, y, r) {
+    g.beginPath();
+    g.arc(x, y, r, 0, 2 * Math.PI);
+    g.fillStyle = "white";
+    g.fill();
+    g.strokeStyle = "#17231d";
+    g.lineWidth = 1.5;
+    g.stroke();
+
+    g.beginPath();
+    g.moveTo(x - 6, y - 5);
+    g.lineTo(x + 5, y - 7);
+    g.lineTo(x + 9, y + 3);
+    g.lineTo(x, y + 10);
+    g.lineTo(x - 9, y + 3);
+    g.closePath();
+    g.fillStyle = "#17231d";
+    g.fill();
+  }
+
+  function joonista() {
+    const canvas = document.getElementById("tahvel");
+    const g = canvas.getContext("2d");
+    const veerge = 3;
+    const ridu = Math.max(1, Math.ceil(mangijad.length / veerge));
+    canvas.width = 3 * 235 + 25;
+    canvas.height = ridu * 295 + 20;
+    g.clearRect(0, 0, canvas.width, canvas.height);
+
+    for (let i = 0; i < mangijad.length; i++) {
+      const x = 15 + (i % veerge) * 235;
+      const y = 10 + Math.floor(i / veerge) * 295;
+      // Sama funktsioon loob iga mängija jaoks uue eksemplari.
+      joonistaMangija(g, x, y, 1, mangijad[i]);
+    }
+  }
+
+  function laadiKohalikudAndmed() {
+    document.getElementById("olek").textContent = "Loen CSV-faili...";
+    fetch("mangijad.csv")
+      .then(vastus => {
+        if (!vastus.ok) throw new Error("CSV-faili ei leitud");
+        return vastus.text();
+      })
+      .then(tekst => {
+        mangijad = csvAndmeteks(tekst);
+        joonista();
+        document.getElementById("olek").textContent = "CSV-andmed laaditud.";
+      })
+      .catch(viga => {
+        console.error(viga);
+        // Näidisandmed juhuks, kui CSV-d ei saa lugeda.
+        mangijad = [
+          {nimi:"Markus", number:10, varavad:12, assistid:7, kiirus:88, varv:"#176b43"},
+          {nimi:"Rasmus", number:7, varavad:8, assistid:11, kiirus:93, varv:"#2456a6"},
+          {nimi:"Kevin", number:9, varavad:15, assistid:4, kiirus:82, varv:"#a63d35"}
+        ];
+        joonista();
+        document.getElementById("olek").textContent = "Kasutusel on HTML-i näidisandmed. Käivita leht veebiserveris CSV lugemiseks.";
+      });
+  }
+
+  function csvAndmeteks(tekst) {
+    return tekst.trim().split(/\r?\n/).slice(1).filter(r => r.trim()).map(rida => {
+      const v = rida.split(",");
+      return {
+        nimi: v[0],
+        number: Number(v[1]),
+        varavad: Number(v[2]),
+        assistid: Number(v[3]),
+        kiirus: Number(v[4]),
+        varv: v[5] || "#176b43"
+      };
+    });
+  }
+
+  function laadiVeebist() {
+    if (!VEEBITEENUS) {
+      document.getElementById("olek").textContent = "Lisa kõigepealt koodi VEEBITEENUS muutujasse enda Apps Scripti aadress.";
+      return;
+    }
+    document.getElementById("olek").textContent = "Laen Google'i tabelist...";
+    fetch(VEEBITEENUS)
+      .then(v => v.json())
+      .then(andmed => {
+        mangijad = Array.isArray(andmed) ? andmed : andmed.mangijad;
+        joonista();
+        document.getElementById("olek").textContent = "Google'i tabeli andmed laaditud.";
+      })
+      .catch(viga => {
+        console.error(viga);
+        document.getElementById("olek").textContent = "Andmete laadimine ebaõnnestus. Kontrolli veebiteenuse aadressi ja õigusi.";
+      });
+  }
+
+  function lisaMangija() {
+    const uus = {
+      nimi: document.getElementById("nimi").value.trim(),
+      number: Number(document.getElementById("number").value),
+      varavad: Number(document.getElementById("varavad").value),
+      assistid: Number(document.getElementById("assistid").value),
+      kiirus: Number(document.getElementById("kiirus").value),
+      varv: document.getElementById("varv").value.trim() || "#176b43"
+    };
+    if (!uus.nimi || !Number.isFinite(uus.number) || !Number.isFinite(uus.varavad) ||
+        !Number.isFinite(uus.assistid) || !Number.isFinite(uus.kiirus)) {
+      alert("Palun täida mängija nimi ja kõik statistika väljad.");
+      return;
+    }
+
+    if (!VEEBITEENUS) {
+      mangijad.push(uus);
+      joonista();
+      document.getElementById("olek").textContent = "Lisatud ainult selle brauseri vaatesse. Veebitabelisse salvestamiseks seadista Apps Script.";
+      return;
+    }
+
+    const url = VEEBITEENUS + "?action=add"
+      + "&nimi=" + encodeURIComponent(uus.nimi)
+      + "&number=" + encodeURIComponent(uus.number)
+      + "&varavad=" + encodeURIComponent(uus.varavad)
+      + "&assistid=" + encodeURIComponent(uus.assistid)
+      + "&kiirus=" + encodeURIComponent(uus.kiirus)
+      + "&varv=" + encodeURIComponent(uus.varv);
+
+    document.getElementById("olek").textContent = "Salvestan Google'i tabelisse...";
+    fetch(url)
+      .then(v => v.json())
+      .then(andmed => {
+        mangijad = Array.isArray(andmed) ? andmed : andmed.mangijad;
+        joonista();
+        document.getElementById("olek").textContent = "Mängija lisatud tabelisse ja joonisele!";
+        document.getElementById("nimi").value = "";
+      })
+      .catch(viga => {
+        console.error(viga);
+        document.getElementById("olek").textContent = "Salvestamine ei õnnestunud. Kontrolli Apps Scripti seadistust.";
+      });
+  }
+</script>
+</body>
+</html>
